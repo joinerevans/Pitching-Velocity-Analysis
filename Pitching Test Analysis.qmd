@@ -1,0 +1,397 @@
+---
+title: "Predicting Baseball Pitching Velocity"
+subtitle: "Using Body Measurements and Field Tests"
+format: 
+  html: 
+    embed-resources: true
+    toc: true
+    code-fold: true
+  gfm: default
+execute:
+  warning: false
+  message: false
+editor: visual
+---
+
+## Predicting Baseball Pitching Velocity Using Anthropometric Measurements and Field Tests
+
+### Research Question:
+
+How well can body measurements and field tests predict a pitcher's velocity?
+
+```{r}
+library(tidyverse)
+library(tinytex)
+library(ggplot2)
+library(libr)
+library(AICcmodavg)
+```
+
+#### Understanding the Data
+
+```{r}
+pitcher <- read.csv("baseball.csv")
+#look at data structure
+str(pitcher)
+#summarize pitcher statistics
+summary(pitcher)
+#check for missing values to clean up dataset
+colSums(is.na(pitcher))
+#create data dictionary
+pitcher_dictionary <- dictionary(pitcher)
+
+# metrics of predictors
+#| fig-width: 9
+#| fig-height: 9
+predictor_labels <- c(
+  height = "Height",
+  int_rotation = "Internal rotation",
+  ex_rotation = "External rotation",
+  lthorax = "Left thorax rotation",
+  rthorax = "Right thorax rotation",
+  bw_cmj = "Bodyweight CMJ",
+  w_cmj = "Weighted CMJ",
+  sprint10 = "10 m sprint",
+  sprint30 = "30 m sprint"
+)
+```
+
+#### Visualizing the Data
+
+```{r}
+# velocity against all predictors
+pitcher |>
+  select(velocity, all_of(names(predictor_labels))) |>
+  pivot_longer(-velocity, names_to = "predictor", values_to = "value") |>
+  ggplot(aes(x = value, y = velocity)) +
+  geom_point(alpha = 0.7) +
+  facet_wrap(~ predictor, scales = "free_x",
+             labeller = as_labeller(predictor_labels)) +
+  labs(title = "Velocity against each numeric predictor",
+       x = NULL, y = "Velocity (km/h)")
+# distribution of pitching velocity
+ggplot(pitcher, aes(x = velocity))+
+  geom_histogram(fill = "pink", color = "black", bins = 10)+
+  labs(
+    title = "Distribution of Pitching Velocity",
+    x = "Velocity (mph)",
+    y = "Number of Pitchers"
+  )
+#initial scatterplot of internal rotation and pitching velocity
+ggplot(pitcher, aes(x = int_rotation, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Internal Rotation across Pitching Velocity",
+    x = "Internal Rotation",
+    y = "Pitching Velocity"
+  )
+# initial scatterplot of external rotation and pitchign velocity
+ggplot(pitcher, aes(x = ex_rotation, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "External Rotation across Pitching Velocity",
+    x = "External Rotation",
+    y = "Pitching Velocity"
+  )
+# initial scatterplot of height and pitching velocity
+ggplot(pitcher, aes(x = height, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Height across Pitching Velocity",
+    x = "Height",
+    y = "Pitching Velocity"
+  )
+#countermovement jumps vs. velocity
+ggplot(pitcher, aes(x = bw_cmj, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Bodyweight Countermovement Jump across Pitching Velocity",
+    x = "Bodyweight Countermovement Jump",
+    y = "Pitching Velocity"
+  )
+ggplot(pitcher, aes(x = w_cmj, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Weighted Countermovement Jump across Pitching Velocity",
+    x = "Weighted Countermovement Jump",
+    y = "Pitching Velocity"
+  )
+#thorax movement vs. velocity
+ggplot(pitcher, aes(x = lthorax, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Left Thorax Movement across Pitching Velocity",
+    x = "Left Thorax Movement",
+    y = "Pitching Velocity"
+  )
+ggplot(pitcher, aes(x = rthorax, y = velocity)) +
+  geom_point()+
+  labs(
+    title = "Right Thorax Movement across Pitching Velocity",
+    x = "Right Thorax Movement",
+    y = "Pitching Velocity"
+  )
+#hand dominance and pitching velocity
+ggplot(pitcher,
+       aes(x = hand,
+           y = velocity)) +
+  geom_boxplot(fill = "pink", color =
+                  "black", outlier.color =
+                  "black")+
+                 labs(
+                   title = "Distribution of Pitching Velocity\n and Hand Dominance",
+                   x = "Throwing Hand",
+                   y = "Velocity (mph)"
+                 )    
+```
+
+#### Building Statistical Models
+
+##### Baseline: Predict Each Player's Velocity Using Overall Mean
+
+```{r}
+# baseline
+# calculate mean and assign mean to every row as baseline prediction
+mean_velocity <- mean(pitcher$velocity, na.rm = TRUE)
+pitcher$pred_velocity <- mean_velocity
+# score the baseline
+errors <- pitcher$velocity - pitcher$pred_velocity
+rmse <- sqrt(mean(errors^2, na.rm = TRUE))
+mae <- mean(abs(errors), na.rm = TRUE)
+c(baseline_velocity = mean_velocity, RMSE = rmse, MAE = mae)
+```
+
+##### Simple Linear Regressions: Test Individual Predictors of Pitching Velocity
+
+###### Summary Table of Simple Linear Regression
+
+```{r}
+single <- c(names(predictor_labels), "hand")
+
+map_dfr(single, function(p) {
+  fit <- lm(reformulate(p, "velocity"), data = pitcher)
+  tibble(predictor = p,
+         n = nobs(fit),
+         r_squared = summary(fit)$r.squared,
+         p_value = anova(fit)[["Pr(>F)"]][1])
+}) |>
+  arrange(desc(r_squared)) |>
+  knitr::kable(digits = 3)
+```
+
+###### Height
+
+```{r}
+height <- lm(velocity ~ height, data = pitcher)
+summary(height)
+```
+
+###### Hand
+
+```{r}
+hand <- lm(velocity ~ hand, data = pitcher)
+summary(hand)
+```
+
+###### Internal Rotation
+
+```{r}
+int <- lm(velocity ~ int_rotation, data = pitcher)
+summary(int)
+```
+
+###### External Rotation
+
+```{r}
+ex <- lm(velocity ~ ex_rotation, data = pitcher)
+summary(ex)
+```
+
+###### Left Thorax Rotation
+
+```{r}
+lorax <- lm(velocity ~ lthorax, data = pitcher)
+summary(lorax)
+```
+
+###### Right Thorax Rotation
+
+```{r}
+rorax <- lm(velocity ~ rthorax, data = pitcher)
+summary(rorax)
+```
+
+###### Body-weight Counter movement Jump
+
+```{r}
+bw <- lm(velocity ~ bw_cmj, data = pitcher)
+summary(bw)
+```
+
+###### Weighted Counter movement Jump
+
+```{r}
+w <- lm(velocity ~ w_cmj, data = pitcher)
+summary(w)
+```
+
+###### 10-Meter Sprint
+
+```{r}
+s10 <- lm(velocity ~ sprint10, data = pitcher)
+summary(s10)
+```
+
+###### 30-Meter Sprint
+
+```{r}
+s30 <- lm(velocity ~ sprint30, data = pitcher)
+summary(s30)
+```
+
+##### Multiple Linear Regression
+
+###### Hand + Height
+
+```{r}
+hand_height <- lm(velocity ~ height + hand, data = pitcher)
+summary(hand_height)
+```
+
+###### Hand + Height + Sprint10
+
+```{r}
+hand_height_s10 <- lm(velocity ~ height + hand + sprint10, data = pitcher)
+summary(hand_height_s10)
+```
+
+###### Height + Sprint10
+
+```{r}
+height_s10 <- lm(velocity ~ height + sprint10, data = pitcher)
+summary(height_s10)
+```
+
+###### Hand + Sprint10
+
+```{r}
+hand_s10 <- lm(velocity ~ hand + sprint10, data = pitcher)
+summary(hand_s10)
+```
+
+###### Body-weight and Weighted Counter movement Jump
+
+```{r}
+bww <- lm(velocity ~ bw_cmj + w_cmj, data = pitcher)
+summary(bww)
+```
+
+##### AIC Model Selection
+
+```{r}
+hh <- glm(velocity~height+hand, data = pitcher, family = gaussian)
+hhs <- glm(velocity~height+hand+sprint10, data = pitcher, family = gaussian)
+heights <- glm(velocity~height+sprint10, data = pitcher, family = gaussian)
+hands <- glm(velocity~sprint10+hand, data = pitcher, family = gaussian)
+jumps <- glm(velocity~bw_cmj+w_cmj, data = pitcher, family = gaussian)
+model_list <- list(hh = hh, hhs = hhs, heights = heights, hands = hands, jumps = jumps)
+aic_table <- aictab(cand.set = model_list, sort = TRUE)
+print(aic_table)
+```
+
+###### Comparing Mean-Only Baseline
+
+```{r}
+# keeps velocity and the five predictors used in previous analyses
+model_data <- pitcher |>
+  select(velocity, height, hand, sprint10, bw_cmj, w_cmj) |>
+  drop_na()   # every model must use the same rows
+
+formulas <- list(
+  "Mean only"              = velocity ~ 1, #using the mean as the baseline
+  "Height"                 = velocity ~ height, #keeps the other combinations of predictors
+  "Height + hand"          = velocity ~ height + hand,
+  "Height + sprint"        = velocity ~ height + sprint10,
+  "Hand + sprint"          = velocity ~ hand + sprint10,
+  "Height + hand + sprint" = velocity ~ height + hand + sprint10,
+  "Jumps"                  = velocity ~ bw_cmj + w_cmj
+)
+
+# leave-one-out cross-validation
+# estimate performance on new pitchers without giving up training data to a holdout set
+# trains on everyone but one, and every pitcher gets a turn as the test case
+loocv_rmse <- function(f, data) {
+  errors <- sapply(seq_len(nrow(data)), function(i) {
+    fit <- lm(f, data = data[-i, ])
+    data$velocity[i] - predict(fit, newdata = data[i, ])
+  })
+  sqrt(mean(errors^2))
+}
+
+results <- tibble(
+  model = names(formulas),
+  cv_rmse = map_dbl(formulas, loocv_rmse, data = model_data),
+  AICc = map_dbl(formulas, \(f) AICc(lm(f, data = model_data)))
+) |>
+  arrange(cv_rmse)
+
+results
+```
+
+#### Best Model For Predicting Pitching Velocity
+
+```{r}
+# best model that has predictors
+height_hand_s10 <- results$model[results$model != "Mean only"][1]
+final_model <- lm(formulas[[height_hand_s10]], data = model_data)
+summary(final_model)
+
+baseline <- results$cv_rmse[results$model == "Mean only"]
+best <- results$cv_rmse[results$model == height_hand_s10]
+c(baseline = baseline, best = best,
+  pct_improvement = 100 * (baseline - best) / baseline)
+```
+
+The model above explained about 21% of the variation in pitching velocity among the 56 pitchers in the sample. We see that right-handed pitchers threw an average of 2.7 km/h faster than their left-handed counterparts, when height and sprint time are held constant. Associations with height and 10-meter sprint time were weaker and statistically uncertain, with the direction of sprint association was unexpected.
+
+#### Predicted vs. Actual Pitching Velocity
+
+```{r}
+model_data$cv_pred <- sapply(seq_len(nrow(model_data)), function(i) {
+  fit <- lm(formulas[[height_hand_s10]], data = model_data[-i, ])
+  predict(fit, newdata = model_data[i, ])
+})
+
+ggplot(model_data, aes(x = cv_pred, y = velocity)) +
+  geom_point(size = 2.5, alpha = 0.7) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Predicted vs. Actual Pitching Velocity",
+    subtitle = paste(height_hand_s10, "model, leave-one-out predictions; dashed line = perfect"),
+    x = "Predicted velocity (mph)",
+    y = "Actual velocity (mph)"
+  ) +
+  theme_minimal()
+```
+
+Above is a plot of predicted velocity vs. actual velocity using a model of height, throwing hand, and 10-meter sprint time performed best under cross-validation. While it did capture a general trend in pitching velocity, individual predictions were off by several km/h, meaning that the model should not be the sole evaluation of pitchers in this study.
+
+#### Diagnostics
+
+```{r}
+#| fig-width: 9
+#| fig-height: 8
+par(mfrow = c(2, 2))
+plot(final_model)
+par(mfrow = c(1, 1))
+```
+
+We see that the residual diagnostics showed no major violations of linearity, normality, or constant variance. One observation had high leverage but did not exceed a Cook's distance of 0.5.
+
+## Conclusion
+
+Among the numerous models tested, we see that height_hand_s10 had the lowest cross-validated error of 3.57 km/h compared to the baseline model of 3.81 km/h for predicting the average pitching velocity, an improvement of 6.4 points. While the model explains the general trend, it misses the mark on several individual predictions by multiple km/h. Therefore, the model shouldn't be used as the sole evaluation of pitching velocity.
+
+#### Limitations
+
+While the model does explain a general trend of pitching velocity, the sample size of 56 pitchers is relatively small, meaning that the results cannot be widely generalized. However, choosing from several models allows for the score to be more optimistic in regards to its predictability. Additionally, these association do not show that a change in a specific anthropometric measurement would impact a pitcher's velocity.
