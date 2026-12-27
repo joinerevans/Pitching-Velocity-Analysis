@@ -13,7 +13,7 @@ An R/Quarto analysis of how well body measurements and field tests predict pitch
 
 The height + throwing hand + 10 m sprint model reduced cross-validated RMSE from 3.81 to 3.57 km/h (about 6%). These measurements have limited value for predicting an individual pitcher's velocity.
 
-[Read the full report]("pitching_velocity_analysis.qmd")
+[Read the full report]("pitching_velocity_analysis.md")
 
 ## Run it
 
